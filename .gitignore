@@ -1,0 +1,58 @@
+# Saída e intermediários do build.
+# ATENÇÃO: já existem arquivos de bin/ e obj/ versionados. Esta regra não os remove do índice;
+# só impede que arquivos NOVOS entrem. Não os inclua em commits.
+[Bb]in/
+[Oo]bj/
+
+# IDEs e arquivos de usuário
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Testes e cobertura
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Distribuição e publicação (artefatos não são versionados)
+/dist/
+publish/
+*.nupkg
+
+# Dados locais, temporários, logs e caches do desenvolvimento
+/.local/
+*.log
+*.tmp
+*.bak
+*.pmpart
+*.pm-tmp
+*.pm-bak
+
+# Bancos de dados (catálogo real, de desenvolvimento ou de teste)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Claude Code: CLAUDE.md, .claude/skills, .claude/agents, .claude/hooks e .claude/settings.json são versionados.
+# Ficam de fora os ajustes pessoais e o estado de sessão.
+.claude/settings.local.json
+.claude/*.local.*
+.claude/worktrees/
+.claude/logs/
+CLAUDE.local.md
