@@ -63,12 +63,19 @@ public interface IBackupVerifier
 
 // ---------- preferências da Biblioteca ----------
 
-public enum LibrarySort { Name, DateNewest, DateOldest, Size, Rating, Duration }
+/// <summary>Campo de ordenação; a direção fica em <see cref="LibraryPreferences.SortDescending"/> (vale para todos os campos).</summary>
+public enum LibrarySort
+{
+    Name, Date, Size, Type, Rating, Duration,
+    /// <summary>Formatos antigos (direção embutida no valor). Não são mais gravados: <see cref="LibraryPreferences.Normalized"/> os converte.</summary>
+    DateNewest, DateOldest
+}
 public enum GridStyle { Justified, Uniform }
 public enum AppTheme { Light, Dark, System }
 
 public sealed record LibraryPreferences(
-    LibrarySort Sort = LibrarySort.DateNewest,
+    LibrarySort Sort = LibrarySort.Date,
+    bool SortDescending = true,
     GridStyle Grid = GridStyle.Justified,
     double RowHeight = 200,
     bool ShowFileNames = false,
@@ -84,12 +91,39 @@ public sealed record LibraryPreferences(
 {
     public static LibraryPreferences Default { get; } = new();
     public IReadOnlyList<ExportPreset> Presets => ExportPresets is { Count: > 0 } presets ? presets : ExportPreset.BuiltIn;
+
+    /// <summary>
+    /// Converte a ordenação gravada no formato antigo (sem <c>SortDescending</c>, direção embutida no valor) e os valores legados DateNewest/DateOldest
+    /// para campo + direção. Formato antigo: Nome crescente; Data/Tamanho/Avaliação/Duração como antes (mais recentes/maiores/melhores primeiro).
+    /// </summary>
+    public LibraryPreferences Normalized(bool legacyFormat = false)
+    {
+        var (sort, descending) = legacyFormat
+            ? Sort switch
+            {
+                LibrarySort.Name => (LibrarySort.Name, false),
+                LibrarySort.DateOldest => (LibrarySort.Date, false),
+                LibrarySort.DateNewest or LibrarySort.Date => (LibrarySort.Date, true),
+                LibrarySort.Size or LibrarySort.Rating or LibrarySort.Duration => (Sort, true),
+                _ => (Sort, SortDescending)
+            }
+            : Sort switch
+            {
+                LibrarySort.DateNewest => (LibrarySort.Date, true),
+                LibrarySort.DateOldest => (LibrarySort.Date, false),
+                _ => (Sort, SortDescending)
+            };
+        return sort == Sort && descending == SortDescending ? this : this with { Sort = sort, SortDescending = descending };
+    }
 }
 
 public interface ILibrarySettings
 {
     LibraryPreferences Load();
     void Save(LibraryPreferences preferences);
+    /// <summary>Pastas que o usuário expandiu (true) ou recolheu (false) na árvore, pelo caminho completo. Dados ausentes ou corrompidos devolvem vazio.</summary>
+    IReadOnlyDictionary<string, bool> LoadFolderExpansion();
+    void SaveFolderExpansion(IReadOnlyDictionary<string, bool> expansion);
 }
 
 // ---------- mapa (tiles do OpenStreetMap) ----------

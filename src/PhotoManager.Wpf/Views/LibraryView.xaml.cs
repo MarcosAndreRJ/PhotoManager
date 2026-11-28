@@ -90,6 +90,26 @@ public partial class LibraryView : System.Windows.Controls.UserControl
     private void PhotoCard_ContextMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
     {
         if (DataContext is LibraryViewModel viewModel && sender is System.Windows.FrameworkElement { DataContext: PhotoCardViewModel card }) viewModel.SetContextCard(card);
+        if (DataContext is LibraryViewModel pasteViewModel) pasteViewModel.UpdatePasteAvailability();
+    }
+
+    /// <summary>Antes de abrir o menu de uma pasta, "Colar" é habilitado só se houver algo copiado.</summary>
+    private void FolderNode_ContextMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
+    {
+        if (DataContext is LibraryViewModel viewModel) viewModel.UpdatePasteAvailability();
+    }
+
+    /// <summary>Ctrl+C / Ctrl+X / Ctrl+V com a pasta selecionada na árvore (Ctrl+V cola dentro dela).</summary>
+    private void FolderTree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (DataContext is not LibraryViewModel viewModel || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (FolderTree.SelectedItem is not FolderNode node) return;
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.C: viewModel.CopyOrCutFolder(node, cut: false); e.Handled = true; break;
+            case System.Windows.Input.Key.X: viewModel.CopyOrCutFolder(node, cut: true); e.Handled = true; break;
+            case System.Windows.Input.Key.V: _ = viewModel.PasteAsync(node.Path); e.Handled = true; break;
+        }
     }
 
     private static int? DigitOf(System.Windows.Input.Key key) => key switch
@@ -113,8 +133,33 @@ public partial class LibraryView : System.Windows.Controls.UserControl
             e.Handled = true;
             return;
         }
+        if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && DataContext is LibraryViewModel clipboardViewModel)
+        {
+            // Ctrl+C / Ctrl+X: seleção (ou foto aberta); Ctrl+V: pasta do filtro atual ou pasta da foto selecionada
+            switch (e.Key)
+            {
+                case System.Windows.Input.Key.C: clipboardViewModel.CopyOrCutSelection(cut: false); e.Handled = true; return;
+                case System.Windows.Input.Key.X: clipboardViewModel.CopyOrCutSelection(cut: true); e.Handled = true; return;
+                case System.Windows.Input.Key.V: _ = clipboardViewModel.PasteIntoCurrentFolderAsync(); e.Handled = true; return;
+            }
+        }
         if (e.Key == System.Windows.Input.Key.Delete && DataContext is LibraryViewModel deleteViewModel && deleteViewModel.SelectedCards.FirstOrDefault() is { } first) { deleteViewModel.RecycleFromMenuCommand.Execute(first); e.Handled = true; return; }
         if (e.Key == System.Windows.Input.Key.Enter && DataContext is LibraryViewModel viewModel && viewModel.HasSelectedPhoto) { viewModel.EnterReview(); e.Handled = true; }
+    }
+
+    /// <summary>
+    /// Caixas Categoria, Tag e Coleção: a ligação é só de leitura. A escolha do usuário chega à ViewModel aqui. Assim, esvaziar e reencher
+    /// a lista numa recarga (que o ComboBox trata como "sem seleção") não apaga o texto mostrado.
+    /// </summary>
+    private void FilterCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ComboBox { SelectedItem: string choice } combo || DataContext is not LibraryViewModel viewModel) return;
+        switch (combo.Tag as string)
+        {
+            case "Categoria": if (choice != viewModel.CategoryChoice) viewModel.CategoryChoice = choice; break;
+            case "Tag": if (choice != viewModel.TagChoice) viewModel.TagChoice = choice; break;
+            case "Colecao": if (choice != viewModel.CollectionChoice) viewModel.CollectionChoice = choice; break;
+        }
     }
 
     private void SelectAll_Click(object sender, System.Windows.RoutedEventArgs e) => PhotoList.SelectAll();

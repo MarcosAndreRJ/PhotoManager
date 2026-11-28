@@ -44,6 +44,9 @@ public sealed class TestEnvironment : IDisposable
 
     public LibraryViewModel CreateLibrary() => new(Catalog, Thumbnails, Organization, FileOperations, duplicateRepository: null, collectionService: Collections);
 
+    public LibraryViewModel CreateLibrary(PhotoManager.Application.Transfer.ITransferOrganizer organizer) =>
+        new(Catalog, Thumbnails, Organization, FileOperations, duplicateRepository: null, collectionService: Collections, locationService: null, organizer: organizer);
+
     public string CreatePng(string relativePath, byte shade = 120, int width = 64, int height = 48)
     {
         var path = Path.Combine(Photos, relativePath);

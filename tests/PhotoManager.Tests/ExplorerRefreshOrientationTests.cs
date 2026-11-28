@@ -292,7 +292,7 @@ public sealed class ExplorerRefreshOrientationTests : IDisposable
         Assert.Contains("movido=True origemRemovida=True", report);
         Assert.Contains("Exibir no Explorer:ok", report);
         Assert.Contains("Excluir (Lixeira)…:ok", report);
-        Assert.Contains("menuPasta=Atualizar:ok|Exibir no Explorer:ok", report);
+        Assert.Contains("menuPasta=Recortar:ok|Copiar:ok|Colar:ok|Copiar caminho:ok|Atualizar:ok|Exibir no Explorer:ok", report);
         Assert.Contains("Expandir tudo:ok", report);
         Assert.Contains("Recolher tudo:ok", report);
         Assert.Contains("Remover do catálogo…:ok", report);

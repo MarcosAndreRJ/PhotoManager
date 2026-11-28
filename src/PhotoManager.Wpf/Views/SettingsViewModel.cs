@@ -92,6 +92,7 @@ public sealed class SettingsViewModel : ViewModelBase
     public bool MapAllowed { get => Preferences.MapAllowed; set => Update(p => p with { MapAllowed = value }); }
     public IReadOnlyList<SortChoice> SortChoices => LibraryViewModel.SortChoices;
     public SortChoice DefaultSort { get => _library.SortOption; set { _library.SortOption = value; OnPropertyChanged(); } }
+    public bool DefaultSortDescending { get => _library.SortDescending; set { _library.SortDescending = value; OnPropertyChanged(); } }
 
     private void Update(Func<LibraryPreferences, LibraryPreferences> change)
     {

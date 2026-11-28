@@ -448,7 +448,7 @@ public sealed class CollectionsEtapaC2Tests : IDisposable
         Assert.Contains("Fixa", card.Photo.Collections);
 
         var reloaded = _env.CreateLibrary();
-        await library.ImportFolderAsync(_env.Photos);
+        await reloaded.ImportFolderAsync(_env.Photos);   // o catálogo é lido em segundo plano: esperar a própria instância verificada
         var reloadedCard = reloaded.Photos.First(p => p.FileName == "save_test.png");
         Assert.Contains("Fixa", reloadedCard.Photo.Collections);
     }

@@ -45,7 +45,7 @@ public sealed class ClipMarkerViewModel(ClipMarker marker) : ViewModelBase
 public sealed partial class LibraryViewModel
 {
     private LibraryProServices? _pro;
-    private LibraryPreferences _preferences = new(Sort: LibrarySort.Name, Grid: GridStyle.Uniform, ShowFileNames: true, GroupByDay: false, StackPhotos: false);
+    private LibraryPreferences _preferences = new(Sort: LibrarySort.Name, SortDescending: false, Grid: GridStyle.Uniform, ShowFileNames: true, GroupByDay: false, StackPhotos: false);
     private long? _smartCollectionId;
     private LibraryQuery? _smartCollectionQuery;
     private long? _personId;
@@ -77,7 +77,11 @@ public sealed partial class LibraryViewModel
         set
         {
             _pro = value;
-            if (value?.Settings is { } settings) ApplyPreferences(settings.Load(), save: false);
+            if (value?.Settings is { } settings)
+            {
+                ApplyPreferences(settings.Load(), save: false);
+                LoadFolderExpansionFrom(settings);
+            }
             InitProCommands();
             if (_all.Count > 0) { RebuildSidebar(); ApplyView(); }                // o catálogo já carregou sem as listas extras
             OnPropertyChanged(); OnPropertyChanged(nameof(HasPro));
@@ -111,23 +115,30 @@ public sealed partial class LibraryViewModel
     private void ApplyPreferences(LibraryPreferences preferences, bool save)
     {
         var old = _preferences;
+        preferences = preferences.Normalized();
         _preferences = preferences;
         if (save) _pro?.Settings?.Save(preferences);
-        foreach (var name in new[] { nameof(Preferences), nameof(IsJustifiedGrid), nameof(IsUniformGrid), nameof(RowHeight), nameof(ShowFileNames), nameof(HoverPreview), nameof(ShowRightPanel), nameof(SortOption), nameof(GroupByDay), nameof(StackPhotos) })
+        foreach (var name in new[] { nameof(Preferences), nameof(IsJustifiedGrid), nameof(IsUniformGrid), nameof(RowHeight), nameof(ShowFileNames), nameof(HoverPreview), nameof(ShowRightPanel), nameof(SortOption), nameof(SortDescending), nameof(SortDirectionGlyph), nameof(SortDirectionToolTip), nameof(GroupByDay), nameof(StackPhotos) })
             OnPropertyChanged(name);
-        if (old.Sort != preferences.Sort || old.Grid != preferences.Grid || old.GroupByDay != preferences.GroupByDay || old.StackPhotos != preferences.StackPhotos) ApplyView();
+        if (old.Sort != preferences.Sort || old.SortDescending != preferences.SortDescending || old.Grid != preferences.Grid || old.GroupByDay != preferences.GroupByDay || old.StackPhotos != preferences.StackPhotos) ApplyView();
         foreach (var card in _cards.Values) card.ShowFileName = preferences.ShowFileNames;
     }
 
+    /// <summary>Campos de ordenação, na ordem do menu. A direção (<see cref="SortDescending"/>) vale para todos.</summary>
     public static IReadOnlyList<SortChoice> SortChoices { get; } =
     [
-        new(LibrarySort.DateNewest, "Data (mais recentes)"), new(LibrarySort.DateOldest, "Data (mais antigas)"), new(LibrarySort.Name, "Nome"),
-        new(LibrarySort.Size, "Tamanho"), new(LibrarySort.Rating, "Avaliação"), new(LibrarySort.Duration, "Duração")
+        new(LibrarySort.Name, "Nome"), new(LibrarySort.Date, "Data"), new(LibrarySort.Size, "Tamanho"),
+        new(LibrarySort.Type, "Tipo"), new(LibrarySort.Rating, "Avaliação"), new(LibrarySort.Duration, "Duração")
     ];
     public SortChoice SortOption { get => SortChoices.First(c => c.Value == _preferences.Sort); set { if (value is not null && value.Value != _preferences.Sort) UpdatePreferences(p => p with { Sort = value.Value }); } }
+    public bool SortDescending { get => _preferences.SortDescending; set { if (value != _preferences.SortDescending) UpdatePreferences(p => p with { SortDescending = value }); } }
+    /// <summary>Seta do botão de direção: ↑ crescente, ↓ decrescente.</summary>
+    public string SortDirectionGlyph => _preferences.SortDescending ? "↓" : "↑";
+    public string SortDirectionToolTip => _preferences.SortDescending ? "Decrescente" : "Crescente";
+    public RelayCommand ToggleSortDirectionCommand { get; }
     public bool GroupByDay { get => _preferences.GroupByDay; set => UpdatePreferences(p => p with { GroupByDay = value }); }
     public bool StackPhotos { get => _preferences.StackPhotos; set => UpdatePreferences(p => p with { StackPhotos = value }); }
-    private bool IsDateSort => _preferences.Sort is LibrarySort.DateNewest or LibrarySort.DateOldest;
+    private bool IsDateSort => _preferences.Sort == LibrarySort.Date;
 
     // ---------- comandos ----------
 
@@ -388,18 +399,40 @@ public sealed partial class LibraryViewModel
 
     // ---------- ordenação, pilhas e grupos por dia ----------
 
+    /// <summary>
+    /// Ordena pelo campo escolhido e pela direção (vale para todos). Empates saem por nome de arquivo (sem diferença de maiúsculas e na ordem da cultura).
+    /// Duração sem vídeo conta como -1 (fica no começo em crescente, no fim em decrescente).
+    /// </summary>
+    public static IEnumerable<Photo> SortPhotos(IEnumerable<Photo> photos, LibrarySort sort, bool descending)
+    {
+        var byName = StringComparer.CurrentCultureIgnoreCase;
+        return sort switch
+        {
+            LibrarySort.Date => descending
+                ? photos.OrderByDescending(p => p.DisplayDate).ThenBy(p => p.FileName, byName)
+                : photos.OrderBy(p => p.DisplayDate).ThenBy(p => p.FileName, byName),
+            LibrarySort.Size => descending
+                ? photos.OrderByDescending(p => p.FileSize).ThenBy(p => p.FileName, byName)
+                : photos.OrderBy(p => p.FileSize).ThenBy(p => p.FileName, byName),
+            LibrarySort.Type => descending
+                ? photos.OrderByDescending(p => p.Extension, byName).ThenBy(p => p.FileName, byName)
+                : photos.OrderBy(p => p.Extension, byName).ThenBy(p => p.FileName, byName),
+            LibrarySort.Rating => descending
+                ? photos.OrderByDescending(p => p.Rating).ThenByDescending(p => p.Pick).ThenBy(p => p.FileName, byName)
+                : photos.OrderBy(p => p.Rating).ThenBy(p => p.Pick).ThenBy(p => p.FileName, byName),
+            LibrarySort.Duration => descending
+                ? photos.OrderByDescending(p => p.DurationSeconds ?? -1).ThenBy(p => p.FileName, byName)
+                : photos.OrderBy(p => p.DurationSeconds ?? -1).ThenBy(p => p.FileName, byName),
+            // Nome (e os valores legados, que o Normalized já converte): A→Z ou Z→A
+            _ => descending
+                ? photos.OrderByDescending(p => p.FileName, byName).ThenBy(p => p.CurrentPath, byName)
+                : photos.OrderBy(p => p.FileName, byName).ThenBy(p => p.CurrentPath, byName)
+        };
+    }
+
     private List<PhotoCardViewModel> ArrangeView(List<Photo> photos)
     {
-        IEnumerable<Photo> ordered = _preferences.Sort switch
-        {
-            LibrarySort.DateNewest => photos.OrderByDescending(p => p.DisplayDate).ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
-            LibrarySort.DateOldest => photos.OrderBy(p => p.DisplayDate).ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
-            LibrarySort.Size => photos.OrderByDescending(p => p.FileSize),
-            LibrarySort.Rating => photos.OrderByDescending(p => p.Rating).ThenByDescending(p => p.Pick).ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
-            LibrarySort.Duration => photos.OrderByDescending(p => p.DurationSeconds ?? -1),
-            _ => photos                                                                       // Nome: a ordem do catálogo
-        };
-        var list = ordered.ToList();
+        var list = SortPhotos(photos, _preferences.Sort, _preferences.SortDescending).ToList();
 
         var hidden = new HashSet<long>();
         var stackOf = new Dictionary<long, PhotoStack>();
@@ -825,6 +858,7 @@ public sealed partial class LibraryViewModel
             yield return new(IsMapMode ? "Voltar para a grade" : "Ver no mapa", "Exibição", () => IsMapMode = !IsMapMode, "", "");
             yield return new(IsJustifiedGrid ? "Grade uniforme" : "Grade justificada", "Exibição", () => ToggleGridCommand.Execute(null), "", "");
             yield return new(ShowRightPanel ? "Esconder painel de detalhes" : "Mostrar painel de detalhes", "Exibição", () => ShowRightPanel = !ShowRightPanel, "", "");
+            yield return new($"Inverter ordem: {(SortDescending ? "crescente" : "decrescente")}", "Exibição", () => ToggleSortDirectionCommand.Execute(null), "", "");
             foreach (var sort in SortChoices) yield return new($"Ordenar por {sort.Label.ToLowerInvariant()}", "Exibição", () => SortOption = sort, "", "");
         }
         foreach (var entry in SmartLists) yield return new(entry.Label, "Biblioteca", () => SelectSidebar(entry), "", "");

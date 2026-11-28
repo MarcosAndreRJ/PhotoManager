@@ -13,6 +13,9 @@ internal sealed class MemoryLibrarySettings(LibraryPreferences? initial = null) 
     public LibraryPreferences Current { get; private set; } = initial ?? LibraryPreferences.Default;
     public LibraryPreferences Load() => Current;
     public void Save(LibraryPreferences preferences) => Current = preferences;
+    public Dictionary<string, bool> Folders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string, bool> LoadFolderExpansion() => new Dictionary<string, bool>(Folders, StringComparer.OrdinalIgnoreCase);
+    public void SaveFolderExpansion(IReadOnlyDictionary<string, bool> expansion) { Folders.Clear(); foreach (var pair in expansion) Folders[pair.Key] = pair.Value; }
 }
 
 /// <summary>Biblioteca "pró" de ponta a ponta no ViewModel: busca, fichas, triagem, uso, pilhas, grupos, linha do tempo, cortes, paleta, comparar, exportar, mapa, Configurações e Ferramentas.</summary>
@@ -20,7 +23,7 @@ internal sealed class MemoryLibrarySettings(LibraryPreferences? initial = null) 
 public sealed class LibraryProViewModelTests : IDisposable
 {
     private readonly TestEnvironment _env = new();
-    private readonly MemoryLibrarySettings _settings = new(LibraryPreferences.Default with { Sort = LibrarySort.Name, StackPhotos = false });
+    private readonly MemoryLibrarySettings _settings = new(LibraryPreferences.Default with { Sort = LibrarySort.Name, SortDescending = false, StackPhotos = false });
     public void Dispose() => _env.Dispose();
 
     private async Task<LibraryViewModel> LibraryAsync(int expected, LibraryProServices? services = null)
@@ -93,7 +96,7 @@ public sealed class LibraryProViewModelTests : IDisposable
         for (var i = 0; i < photos.Count; i++) photos[i].DateTaken = i < 30 ? day.AddMinutes(i < 3 ? 0 : i) : day.AddDays(i - 20);
         photos[1].DateTaken = day.AddSeconds(0.4); photos[2].DateTaken = day.AddSeconds(0.8);
 
-        library.UpdatePreferences(p => p with { Sort = LibrarySort.DateNewest, Grid = GridStyle.Justified, GroupByDay = true, StackPhotos = true });
+        library.UpdatePreferences(p => p with { Sort = LibrarySort.Date, SortDescending = true, Grid = GridStyle.Justified, GroupByDay = true, StackPhotos = true });
         Assert.Equal("IMG_031.png", library.Photos[0].FileName);                        // mais recente primeiro
         Assert.Equal(30, library.Photos.Count);                                         // rajada de 3 → 1
         var top = library.Photos.Single(p => p.IsStackTop);
@@ -104,7 +107,8 @@ public sealed class LibraryProViewModelTests : IDisposable
         Assert.StartsWith("Quinta-feira, 8 de outubro de 2026", library.Photos[0].GroupLabel!);
         Assert.Contains(library.Timeline, m => m.IsYear && m.Label == "2026");
         Assert.Contains(library.Timeline, m => m.Label.StartsWith("Set", StringComparison.Ordinal));
-        Assert.Equal(LibrarySort.DateNewest, _settings.Current.Sort);                  // preferência gravada
+        Assert.Equal(LibrarySort.Date, _settings.Current.Sort);                        // preferência gravada
+        Assert.True(_settings.Current.SortDescending);
     }
 
     [Fact]

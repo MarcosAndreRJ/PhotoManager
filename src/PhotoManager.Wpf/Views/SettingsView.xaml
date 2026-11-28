@@ -23,7 +23,10 @@
                     <TextBlock Text="Biblioteca" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource HeadingBrush}" />
                     <DockPanel Margin="0,10,0,6">
                         <TextBlock Text="Ordenação" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="160" />
-                        <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding DefaultSort}" Width="220" HorizontalAlignment="Left" />
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox ItemsSource="{Binding SortChoices}" SelectedItem="{Binding DefaultSort}" Width="220" HorizontalAlignment="Left" />
+                            <CheckBox Content="Decrescente" IsChecked="{Binding DefaultSortDescending}" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Vale para qualquer campo: Nome Z→A, Data mais recentes primeiro, Tamanho maiores primeiro…" />
+                        </StackPanel>
                     </DockPanel>
                     <CheckBox Content="Grade justificada (cada foto na proporção real; retratos não desperdiçam espaço)" IsChecked="{Binding JustifiedGrid}" Margin="0,6" />
                     <CheckBox Content="Agrupar por dia (com ordenação por data)" IsChecked="{Binding GroupByDay}" Margin="0,6" />

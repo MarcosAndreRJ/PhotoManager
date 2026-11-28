@@ -53,7 +53,7 @@ public sealed class MainViewModel : ViewModels.ViewModelBase
         _organization = organization;
         _duplicateDetection = duplicateDetection;
         _collectionService = collectionService;
-        _library = new Views.LibraryViewModel(catalog, thumbnails, organization, fileOperations, duplicateRepository, collectionService, locationService);
+        _library = new Views.LibraryViewModel(catalog, thumbnails, organization, fileOperations, duplicateRepository, collectionService, locationService, transferOrganizer);
         if (libraryPro is not null) { _library.Pro = libraryPro; if (libraryPro.Settings is { } librarySettings) ThemeService.Apply(librarySettings.Load().Theme); }
         _metadata = new Views.MetadataEditorViewModel(_library, metadataReader, metadataEditor, metadataPresets);
         _microstock = new Views.MicrostockViewModel(_library, catalog, metadataReader, validationProfiles, microstockEvaluation, navigation, uploadHistory);

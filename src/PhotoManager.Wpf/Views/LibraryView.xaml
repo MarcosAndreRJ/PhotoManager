@@ -5,6 +5,20 @@
              xmlns:views="clr-namespace:PhotoManager.Wpf.Views">
     <UserControl.Resources>
         <ContextMenu x:Key="PhotoContextMenu">
+            <MenuItem Header="Recortar" Command="{Binding PlacementTarget.Tag.CutCardCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+X" ToolTip="Recorta os arquivos selecionados (ou este) para colar em outra pasta">
+                <MenuItem.Icon><TextBlock Text="&#xE8C6;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Copiar" Command="{Binding PlacementTarget.Tag.CopyCardCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+C" ToolTip="Copia os arquivos selecionados (ou este) para colar em outra pasta">
+                <MenuItem.Icon><TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Colar" Command="{Binding PlacementTarget.Tag.PasteCardCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+V"
+                      IsEnabled="{Binding PlacementTarget.Tag.CanPaste, RelativeSource={RelativeSource AncestorType=ContextMenu}}" ToolTip="Cola na pasta deste arquivo (o que foi copiado ou recortado aqui ou no Explorer)">
+                <MenuItem.Icon><TextBlock Text="&#xE77F;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Copiar caminho" Command="{Binding PlacementTarget.Tag.CopyPathCardCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" ToolTip="Copia o caminho completo do arquivo como texto (uma linha por foto, se houver seleção)">
+                <MenuItem.Icon><TextBlock Text="&#xE71B;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
             <MenuItem Header="Exibir no Explorer" Command="{Binding PlacementTarget.Tag.ShowInExplorerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
                 <MenuItem.Icon><TextBlock Text="&#xE8DA;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
             </MenuItem>
@@ -238,6 +252,20 @@
             </MenuItem>
         </ContextMenu>
         <ContextMenu x:Key="FolderContextMenu">
+            <MenuItem Header="Recortar" Command="{Binding PlacementTarget.Tag.CutFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+X" ToolTip="Recorta esta pasta (com tudo que tem dentro) para colar em outra pasta">
+                <MenuItem.Icon><TextBlock Text="&#xE8C6;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Copiar" Command="{Binding PlacementTarget.Tag.CopyFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+C" ToolTip="Copia esta pasta (com tudo que tem dentro) para colar em outra pasta">
+                <MenuItem.Icon><TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Colar" Command="{Binding PlacementTarget.Tag.PasteFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" InputGestureText="Ctrl+V"
+                      IsEnabled="{Binding PlacementTarget.Tag.CanPaste, RelativeSource={RelativeSource AncestorType=ContextMenu}}" ToolTip="Cola dentro desta pasta (o que foi copiado ou recortado aqui ou no Explorer)">
+                <MenuItem.Icon><TextBlock Text="&#xE77F;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Copiar caminho" Command="{Binding PlacementTarget.Tag.CopyPathFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" ToolTip="Copia o caminho completo da pasta como texto">
+                <MenuItem.Icon><TextBlock Text="&#xE71B;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
             <MenuItem Header="Atualizar" Command="{Binding PlacementTarget.Tag.RefreshFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" ToolTip="Procura arquivos novos na pasta e marca como ausentes os que foram removidos">
                 <MenuItem.Icon><TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="12" /></MenuItem.Icon>
             </MenuItem>
@@ -270,11 +298,11 @@
                         </Button>
                         <TextBlock Text="PASTAS" Style="{StaticResource SidebarHeader}" />
                     </DockPanel>
-                    <TreeView x:Name="FolderTree" Style="{StaticResource FolderTreeView}" ItemsSource="{Binding Folders}" SelectedItemChanged="FolderTree_SelectedItemChanged"
+                    <TreeView x:Name="FolderTree" Style="{StaticResource FolderTreeView}" ItemsSource="{Binding Folders}" SelectedItemChanged="FolderTree_SelectedItemChanged" KeyDown="FolderTree_KeyDown"
                               AllowDrop="True" DragOver="FolderTree_DragOver" DragLeave="FolderTree_DragLeave" Drop="FolderTree_Drop">
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate DataType="{x:Type views:FolderNode}" ItemsSource="{Binding DisplayChildren}">
-                                <DockPanel ToolTip="{Binding StateToolTip}" Background="Transparent" ContextMenu="{StaticResource FolderContextMenu}" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <DockPanel ToolTip="{Binding StateToolTip}" Background="Transparent" ContextMenu="{StaticResource FolderContextMenu}" ContextMenuOpening="FolderNode_ContextMenuOpening" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                     <DockPanel.Style>
                                         <Style TargetType="DockPanel">
                                             <Setter Property="Background" Value="Transparent" />
@@ -400,32 +428,33 @@
             <Grid Grid.Row="0" MinHeight="40">
                 <DockPanel x:Name="ViewToolbar">
                     <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding HasSelection}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+                    <!-- Ícones de exibição (sem texto: a barra precisa caber no centro da janela, ~480 px com o painel de detalhes aberto) -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ComboBox ItemsSource="{x:Static views:LibraryViewModel.SortChoices}" SelectedItem="{Binding SortOption}" Width="170" Margin="0,0,8,0" ToolTip="Ordenar" Visibility="{Binding HasPro, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <Slider Minimum="110" Maximum="380" Value="{Binding RowHeight}" Width="90" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Tamanho das miniaturas"
+                        <Slider Minimum="110" Maximum="380" Value="{Binding RowHeight}" Width="64" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Tamanho das miniaturas"
                                 Visibility="{Binding IsJustifiedGrid, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsJustifiedGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" Padding="9,7" ToolTip="Grade justificada (proporção real) / grade uniforme"
+                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsJustifiedGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" Padding="8,6" Margin="0,0,4,0" ToolTip="Grade justificada (proporção real) / grade uniforme"
                                       Visibility="{Binding HasPro, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="&#xE80A;" Style="{StaticResource IconText}" /></ToggleButton>
-                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsMapMode}" Padding="9,7" ToolTip="Ver no mapa (itens com GPS)"
+                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsMapMode}" Padding="8,6" Margin="0,0,4,0" ToolTip="Ver no mapa (itens com GPS)"
                                       Visibility="{Binding HasPro, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="&#xE707;" Style="{StaticResource IconText}" /></ToggleButton>
-                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding ShowRightPanel}" Padding="9,7" ToolTip="Mostrar/ocultar o painel de detalhes"
+                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding ShowRightPanel}" Padding="8,6" Margin="0,0,4,0" ToolTip="Mostrar/ocultar o painel de detalhes"
                                       Visibility="{Binding HasPro, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="&#xE89F;" Style="{StaticResource IconText}" /></ToggleButton>
-                        <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPaletteCommand}" Padding="9,7" Margin="0" ToolTip="Paleta de comandos: encontre qualquer ação, pasta ou coleção digitando (Ctrl+K)"
+                        <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPaletteCommand}" Padding="8,6" Margin="0" ToolTip="Paleta de comandos: encontre qualquer ação, pasta ou coleção digitando (Ctrl+K)"
                                 Visibility="{Binding HasPro, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource IconText}" Margin="0,0,6,0" /><TextBlock Text="Ctrl+K" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" /></StackPanel>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" />
                         </Button>
                     </StackPanel>
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource AccentButton}" Click="AddFolder_Click" Padding="14,8" Margin="0,0,12,0" ToolTip="Escolher uma pasta e indexar as fotos (inclui subpastas)">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource IconText}" Margin="0,0,8,0" /><TextBlock Text="Adicionar pasta" /></StackPanel>
+                    <!-- Ações de seleção: à esquerda, sempre na mesma linha -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource AccentButton}" Click="AddFolder_Click" Padding="12,7" Margin="0,0,8,0" ToolTip="Escolher uma pasta e indexar as fotos (inclui subpastas)">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource IconText}" Margin="0,0,6,0" /><TextBlock Text="Adicionar pasta" /></StackPanel>
                         </Button>
-                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsMultiSelectMode, Mode=TwoWay}" ToolTip="Multi-seleção: mostra as caixas de marcação e permite marcar/desmarcar clicando na própria foto">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE762;" Style="{StaticResource IconText}" Margin="0,0,8,0" /><TextBlock Text="Selecionar" /></StackPanel>
+                        <ToggleButton Style="{StaticResource ToolbarToggleButton}" Padding="9,6" Margin="0,0,4,0" IsChecked="{Binding IsMultiSelectMode, Mode=TwoWay}" ToolTip="Selecionar (multi-seleção): mostra as caixas de marcação e permite marcar/desmarcar clicando na própria foto" AutomationProperties.Name="Selecionar">
+                            <TextBlock Text="&#xE762;" Style="{StaticResource IconText}" />
                         </ToggleButton>
-                        <Button Style="{StaticResource ToolbarButton}" Click="SelectAll_Click" ToolTip="Seleciona todas as fotos visíveis (Ctrl+A)">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B3;" Style="{StaticResource IconText}" Margin="0,0,8,0" /><TextBlock Text="Selecionar tudo" /></StackPanel>
+                        <Button Style="{StaticResource ToolbarButton}" Click="SelectAll_Click" Padding="9,7" Margin="0" ToolTip="Selecionar tudo: marca todas as fotos visíveis (Ctrl+A)" AutomationProperties.Name="Selecionar tudo">
+                            <TextBlock Text="&#xE8B3;" Style="{StaticResource IconText}" />
                         </Button>
-                    </WrapPanel>
+                    </StackPanel>
                 </DockPanel>
 
                 <!-- Barra contextual da seleção -->
@@ -485,8 +514,19 @@
             </Grid>
 
             <StackPanel Grid.Row="1" Margin="0,12,0,8">
-            <WrapPanel>
-                <Grid Width="430" Margin="0,0,12,0" VerticalAlignment="Center">
+            <!-- Linha 2: a busca ocupa a largura toda; "Atualizar ▾" fica à direita -->
+            <DockPanel Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="10,0,0,0" Padding="12,7" Click="OpenMenu_Click" IsEnabled="{Binding CanRefreshFolders}"
+                        ToolTip="Atualizar: procura arquivos novos e marca como ausentes os que foram removidos (pasta atual ou todas)">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" Margin="0,0,6,0" /><TextBlock Text="Atualizar ▾" /></StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Atualizar pasta atual" Command="{Binding RefreshCurrentFolderCommand}" ToolTip="Disponível quando há um filtro de pasta ativo" />
+                            <MenuItem Header="Atualizar todas as pastas" Command="{Binding RefreshFoldersCommand}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Grid VerticalAlignment="Center">
                     <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="30,7,34,7" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_PreviewKeyDown" LostKeyboardFocus="SearchBox_LostFocus"
                              ToolTip="Texto livre (nome, nota, local, tags) e filtros com chave:valor — ex.: tipo:video duração:&lt;60 orientação:vertical cor:verde nota:&gt;=3 -uso:usado. Digite uma chave para ver sugestões." />
                     <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" />
@@ -502,13 +542,25 @@
                         </Border>
                     </Popup>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,0"><TextBlock Text="Categoria" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding CategoryChoice}" MinWidth="110" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,0"><TextBlock Text="Tag" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding TagChoices}" SelectedItem="{Binding TagChoice}" MinWidth="100" /></StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,10,0"><TextBlock Text="Coleção" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding CollectionChoices}" SelectedItem="{Binding CollectionChoice}" MinWidth="110" /></StackPanel>
-                <CheckBox Content="Favoritas" IsChecked="{Binding FavoritesChoice}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsAdvancedOpen, Mode=TwoWay}" Content="{Binding AdvancedFiltersLabel}" Padding="10,5" Margin="0,0,10,0"
-                              ToolTip="Mostra os filtros avançados: avaliação, orientação, tipo, extensão, cor e data" />
-                <Button Content="Limpar filtros" Command="{Binding ClearFiltersCommand}" Padding="10,5" Visibility="{Binding HasActiveFilters, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </DockPanel>
+            <!-- Linha 3: ordenação e filtros. Cada rótulo fica junto do seu controle; a quebra de linha só acontece entre os grupos -->
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8" ToolTip="Ordem da grade. A seta ao lado inverte a direção (vale para todos os campos)">
+                    <TextBlock Text="Ordenar por:" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox ItemsSource="{x:Static views:LibraryViewModel.SortChoices}" SelectedItem="{Binding SortOption}" MinWidth="130" Height="32" VerticalContentAlignment="Center" />
+                    <Button Command="{Binding ToggleSortDirectionCommand}" Content="{Binding SortDirectionGlyph}" ToolTip="{Binding SortDirectionToolTip}" Width="32" Height="32" Padding="0" Margin="4,0,0,0" FontWeight="Bold" FontSize="15" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8"><TextBlock Text="Categoria" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding CategoryChoice, Mode=OneWay}" SelectionChanged="FilterCombo_SelectionChanged" Tag="Categoria" MinWidth="110" Height="32" VerticalContentAlignment="Center" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8"><TextBlock Text="Tag" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding TagChoices}" SelectedItem="{Binding TagChoice, Mode=OneWay}" SelectionChanged="FilterCombo_SelectionChanged" Tag="Tag" MinWidth="100" Height="32" VerticalContentAlignment="Center" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8"><TextBlock Text="Coleção" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" /><ComboBox ItemsSource="{Binding CollectionChoices}" SelectedItem="{Binding CollectionChoice, Mode=OneWay}" SelectionChanged="FilterCombo_SelectionChanged" Tag="Colecao" MinWidth="110" Height="32" VerticalContentAlignment="Center" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8"><CheckBox Content="Favoritas" IsChecked="{Binding FavoritesChoice}" VerticalAlignment="Center" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+                    <ToggleButton Style="{StaticResource ToolbarToggleButton}" IsChecked="{Binding IsAdvancedOpen, Mode=TwoWay}" Content="{Binding AdvancedFiltersLabel}" Padding="10,0" Height="32" Margin="0"
+                                  ToolTip="Mostra os filtros avançados: avaliação, orientação, tipo, extensão, cor e data" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8" Visibility="{Binding HasActiveFilters, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button Content="Limpar filtros" Command="{Binding ClearFiltersCommand}" Padding="10,0" Height="32" Margin="0" />
+                </StackPanel>
             </WrapPanel>
             <TextBlock Text="{Binding QueryErrorText}" Foreground="{DynamicResource FavoriteBrush}" FontSize="12" Margin="2,6,0,0" TextWrapping="Wrap" Visibility="{Binding HasQueryError, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <WrapPanel Margin="0,10,0,0" Visibility="{Binding IsAdvancedOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -614,6 +666,22 @@
                     <TextBlock Text="Nenhuma foto para mostrar" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,2" HorizontalAlignment="Center" />
                     <TextBlock Text="Use “Adicionar pasta” para catalogar fotos ou ajuste os filtros." Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
                 </StackPanel>
+
+                <!-- Aviso da atualização de pastas: roda em segundo plano, a grade continua navegável -->
+                <Border Grid.ColumnSpan="2" VerticalAlignment="Top" Margin="0,8,0,0" Padding="14,10" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5"
+                        Visibility="{Binding IsRefreshing, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis">
+                                <Run Text="{Binding RefreshText, Mode=OneWay}" />
+                                <Run Text="{Binding RefreshFolderName, Mode=OneWay, StringFormat=' · {0}'}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
+                            </TextBlock>
+                            <ProgressBar IsIndeterminate="True" Height="4" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Cancelar" Command="{Binding CancelRefreshCommand}" Margin="14,0,0,0" Padding="12,6" VerticalAlignment="Center" ToolTip="Interrompe a atualização; o que já foi encontrado fica no catálogo" />
+                    </Grid>
+                </Border>
             </Grid>
 
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">

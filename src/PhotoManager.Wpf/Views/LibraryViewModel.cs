@@ -46,6 +46,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private readonly IFileOperationService _fileOperations;
     private readonly IDuplicateRepository? _duplicateRepository;
     private readonly ICollectionService? _collectionService;
+    private readonly PhotoManager.Application.Transfer.ITransferOrganizer? _organizer;
     private long? _collectionIdFilter;
     public const string AnyOrientation = "Qualquer";
     private string _orientationFilter = AnyOrientation;
@@ -77,9 +78,10 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private readonly Dictionary<long, string> _collectionPaths = [];
     private readonly Dictionary<long, bool> _collectionExpansion = [];
 
-    public LibraryViewModel(ICatalogService catalog, IThumbnailService thumbnails, IOrganizationService organization, IFileOperationService fileOperations, IDuplicateRepository? duplicateRepository = null, ICollectionService? collectionService = null, PhotoManager.Application.Location.ILocationService? locationService = null)
+    public LibraryViewModel(ICatalogService catalog, IThumbnailService thumbnails, IOrganizationService organization, IFileOperationService fileOperations, IDuplicateRepository? duplicateRepository = null, ICollectionService? collectionService = null, PhotoManager.Application.Location.ILocationService? locationService = null, PhotoManager.Application.Transfer.ITransferOrganizer? organizer = null)
     {
         _locationService = locationService;
+        _organizer = organizer;
         _catalog = catalog;
         _thumbnails = thumbnails;
         _organization = organization;
@@ -87,8 +89,11 @@ public sealed partial class LibraryViewModel : ViewModelBase
         _duplicateRepository = duplicateRepository;
         _collectionService = collectionService;
         SelectFolderCommand = new RelayCommand(parameter => { if (parameter is FolderNode node) SelectFolder(node); });
+        ToggleSortDirectionCommand = new RelayCommand(_ => SortDescending = !SortDescending);
         InitFileMenuCommands();
         InitTreeCommands();
+        InitClipboardCommands();
+        InitRefreshCommands();
         InitColorChoices();
         FindLocationCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel card) _ = FindLocationAsync(card); });
         OpenMapCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel { HasGps: true } card) OpenMap(card); });
@@ -992,8 +997,8 @@ public sealed partial class LibraryViewModel : ViewModelBase
         RotateLeftCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel card) _ = RotateAsync(card, -90); });
         RotateRightCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel card) _ = RotateAsync(card, 90); });
         RecycleFromMenuCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel card) _ = RecycleFromMenuAsync(card); });
-        RefreshFolderCommand = new RelayCommand(parameter => { if (parameter is FolderNode node) _ = RefreshFolderAsync(node.Path); });
-        RefreshFoldersCommand = new RelayCommand(_ => _ = RefreshFolderAsync(string.IsNullOrEmpty(_folderFilter) ? null : _folderFilter));
+        RefreshFolderCommand = new RelayCommand(parameter => { if (parameter is FolderNode node) _ = RefreshFolderAsync(node.Path); }, _ => !IsRefreshing);
+        RefreshFoldersCommand = new RelayCommand(_ => _ = RefreshFolderAsync(string.IsNullOrEmpty(_folderFilter) ? null : _folderFilter), _ => !IsRefreshing);
         ShowFolderInExplorerCommand = new RelayCommand(parameter => { if (parameter is FolderNode node) ShowFolderInExplorer(node.Path); });
         RemoveFromCatalogCommand = new RelayCommand(parameter => { if (parameter is PhotoCardViewModel card) _ = RemoveFromCatalogMenuAsync(card); });
     }
@@ -1041,7 +1046,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     {
         switch (node)
         {
-            case FolderNode folder: foreach (var item in folder.SelfAndDescendants()) item.IsExpanded = expanded; break;
+            case FolderNode folder: SetFolderExpandedRecursive(folder, expanded); break;
             case CollectionNode { IsAggregate: false } collection: foreach (var item in collection.SelfAndDescendants()) item.IsExpanded = expanded; break;
         }
     }
@@ -1212,6 +1217,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     {
         IsExternalDragOver = false;
         if (!plan.CanDrop) { if (!string.IsNullOrEmpty(plan.Message)) StatusText = plan.Message; return; }
+        if (RefuseWhileRefreshing()) return;
         var action = plan.Action;
         if (action == ExternalDropAction.AskCopyOrMove)
         {
@@ -1382,6 +1388,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
             if (_colorFilter != "Qualquer") ApplyView();
             return;
         }
+        if (_pasteInProgress) return;          // a própria colagem recarrega no fim: não recarregar duas vezes
         await TryReloadAsync();
     }
 
@@ -1402,30 +1409,48 @@ public sealed partial class LibraryViewModel : ViewModelBase
     /// </summary>
     public async Task RefreshFolderAsync(string? folderPath)
     {
-        if (IsBusy) return;
-        IsBusy = true;
+        if (IsRefreshing) { StatusText = "A atualização já está em andamento. Use Cancelar no aviso acima para interrompê-la."; return; }
+        if (IsBusy) { StatusText = "Aguarde a operação atual terminar para atualizar."; return; }
+        // Roda em segundo plano: o usuário continua navegando; as operações que mexem no disco é que esperam (RefuseWhileRefreshing).
+        var roots = folderPath is null ? Folders.Select(f => f.Path).ToList() : [folderPath];
+        _refreshCts = new CancellationTokenSource();
+        var token = _refreshCts.Token;
+        RefreshFolderName = folderPath is null ? "todas as pastas" : Path.GetFileName(folderPath.TrimEnd('\\')) is { Length: > 0 } name ? name : folderPath;
+        RefreshText = "Atualizando… 0 arquivos, 0 novos";
+        IsRefreshing = true;
         string message;
         IReadOnlyList<MissingEntry> report = [];
+        var imported = 0;
+        var gone = 0;
         try
         {
-            var roots = folderPath is null ? Folders.Select(f => f.Path).ToList() : [folderPath];
-            var imported = 0;
-            var gone = 0;
             foreach (var root in roots)
             {
-                if (!DirectoryExists(root)) { gone++; continue; }
-                var progress = new Progress<CatalogProgress>(value => StatusText = $"Atualizando… {value.Processed} arquivos, {value.Imported} novos");
-                imported += (await _catalog.ImportFolderAsync(root, progress)).Imported;
+                token.ThrowIfCancellationRequested();
+                if (!await Task.Run(() => DirectoryExists(root))) { gone++; continue; }
+                var progress = new Progress<CatalogProgress>(value => RefreshText = $"Atualizando… {value.Processed} arquivos, {value.Imported} novos");
+                imported += (await Task.Run(() => _catalog.ImportFolderAsync(root, progress, token))).Imported;
             }
+            token.ThrowIfCancellationRequested();
             await ReloadAsync();                                       // recalcula quais arquivos ficaram ausentes
             var scope = roots.Select(r => _all.Where(p => IsInFolder(p.CurrentPath, r))).SelectMany(x => x).DistinctBy(p => p.Id).ToList();
             var missing = scope.Count(p => p.IsMissing);
-            report = MissingReport.Build(scope.Where(p => p.IsMissing), DirectoryExists);
+            var missingPhotos = scope.Where(p => p.IsMissing).ToList();
+            report = await Task.Run(() => MissingReport.Build(missingPhotos, DirectoryExists));
             message = $"Atualizado: {imported} novo(s), {missing} ausente(s)" + (gone > 0 ? $"; {gone} pasta(s) não existem mais." : ".");
         }
-        catch (OperationCanceledException) { message = "Atualização cancelada."; }
+        catch (OperationCanceledException)
+        {
+            await TryReloadAsync();                                    // o que já entrou no catálogo aparece; o resto fica para a próxima vez
+            message = $"Atualização cancelada: {imported} novo(s) até agora.";
+        }
         catch (Exception ex) { await TryReloadAsync(); message = $"Erro ao atualizar: {ex.Message}"; }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsRefreshing = false;
+            _refreshCts?.Dispose();
+            _refreshCts = null;
+        }
         StatusText = message;
         // O que não foi encontrado é listado no fim, com a opção de remover do catálogo (item a item ou tudo).
         if (report.Count > 0) ShowMissingDialog(new MissingItemsViewModel(report, RemoveFromCatalogByIdsAsync, ConfirmRemoveAll));
@@ -1438,7 +1463,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     public async Task CopySelectedAsync(IEnumerable<PhotoCardViewModel> selected, string folder, bool addToCatalog)
     {
         var photos = selected.ToList();
-        if (photos.Count == 0) return;
+        if (photos.Count == 0 || RefuseWhileRefreshing()) return;
         IsBusy = true;
         string message;
         try
@@ -1463,7 +1488,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     public async Task RenameBatchAsync(IEnumerable<PhotoCardViewModel> selected, string template)
     {
         var photos = selected.Select(card => card.Photo).ToList();
-        if (photos.Count == 0) return;
+        if (photos.Count == 0 || RefuseWhileRefreshing()) return;
         IsBusy = true;
         string message;
         SuspendVideoPlayback();
@@ -1481,7 +1506,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private async Task RunFileOperationAsync(IEnumerable<PhotoCardViewModel> selected, Func<Photo, Task> operation, string completedText)
     {
         var photos = selected.ToList();
-        if (photos.Count == 0) return;
+        if (photos.Count == 0 || RefuseWhileRefreshing()) return;
         IsBusy = true;
         SuspendVideoPlayback();   // o player do painel segura o arquivo aberto: precisa soltá-lo antes de mover/renomear/excluir
         string message;
@@ -1504,12 +1529,13 @@ public sealed partial class LibraryViewModel : ViewModelBase
 
     private async Task ImportFolderCoreAsync(string folderPath)
     {
+        if (RefuseWhileRefreshing()) return;
         IsBusy = true;
         string message;
         try
         {
             var progress = new Progress<CatalogProgress>(value => StatusText = $"Indexando {value.Processed} arquivos… {value.Imported} novos");
-            var result = await _catalog.ImportFolderAsync(folderPath, progress);
+            var result = await Task.Run(() => _catalog.ImportFolderAsync(folderPath, progress));
             await ReloadAsync();
             message = $"{result.Imported} arquivo(s) importado(s). {result.Failed} com erro.";
         }
@@ -1523,7 +1549,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private async Task ReloadAsync()
     {
         var version = ++_loadVersion;
-        var photos = (await _catalog.GetPhotosAsync()).ToList();
+        var photos = (await Task.Run(() => _catalog.GetPhotosAsync())).ToList();
         if (version != _loadVersion) return;
         _all = photos;
         if (_collectionService is not null)
@@ -1613,6 +1639,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
         OnPropertyChanged(nameof(SummaryText));
         OnPropertyChanged(nameof(PositionText));
         OnPropertyChanged(nameof(HasActiveFilters));
+        RefreshCurrentFolderCommand?.RaiseCanExecuteChanged();   // "Atualizar pasta atual" depende do filtro de pasta
         AfterViewApplied(visible);
         _ = LoadThumbnailsAsync(visible, ++_viewVersion);
     }
@@ -1814,7 +1841,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     {
         var roots = FolderNode.Build(_all,
             (path, depth) => _folderExpansion.TryGetValue(path, out var expanded) ? expanded : depth < 2,
-            node => _folderExpansion[node.Path] = node.IsExpanded);
+            RememberFolderExpansion);
         Folders.Clear();
         foreach (var root in roots) Folders.Add(root);
         _ = CheckFolderAccessAsync();
